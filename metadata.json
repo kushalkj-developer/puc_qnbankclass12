@@ -1,0 +1,6 @@
+{
+  "name": "PUC Prep — II PUC KSEAB Question Bank",
+  "description": "Karnataka II PUC student study web app with all six subjects, the complete Mathematics (35) chapter-wise question bank, KaTeX math rendering, and KSEAB full-marks AI solutions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
