@@ -144,7 +144,7 @@ export const MathWorkspace: React.FC<MathWorkspaceProps> = ({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to All Subjects</span>
+            <span>Back to Model Papers</span>
           </button>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--ink)]">
             II PUC Mathematics (Subject Code: 35)

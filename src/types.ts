@@ -60,3 +60,67 @@ export interface MathQuestion {
   fibBracket?: string[];
   note?: string;
 }
+
+export type PyqPart = 'A' | 'B' | 'C' | 'D' | 'E';
+
+export type PyqFigureId =
+  | 'exam1-q37-line'
+  | 'exam1-q44-sinx'
+  | 'exam1-q46-lpp'
+  | 'exam2-q36-section'
+  | 'exam2-q44-circle'
+  | 'exam2-q46-lpp';
+
+export interface PyqAnswerStep {
+  contentLatex: string;
+  marks: string;
+  figureId?: PyqFigureId;
+  table?: {
+    headers: string[];
+    rows: string[][];
+  };
+}
+
+export interface PyqQuestion {
+  id: string;
+  paperId: string;
+  qNumber: number;
+  isOrOption?: boolean;
+  displayNumber: string;
+  part: PyqPart;
+  sectionLabel: string;
+  marks: QuestionMarks;
+  questionType: QuestionType;
+  promptLatex: string;
+  options?: MathOption[];
+  fibBracket?: string[];
+  answerSteps: PyqAnswerStep[];
+  alternateMethodSteps?: PyqAnswerStep[];
+  answerNote?: string;
+}
+
+export interface PyqPaper {
+  id: string;
+  subjectId: string;
+  year: number;
+  title: string;
+  subtitle: string;
+  paperCodeLabel: string;
+  maxMarks: number;
+  instructions: string[];
+  fibBracket: string[];
+  questions: PyqQuestion[];
+}
+
+export interface SolvableQuestion {
+  id: string;
+  marks: QuestionMarks;
+  questionType: QuestionType;
+  promptLatex: string;
+  options?: MathOption[];
+  fibBracket?: string[];
+  referenceLabel: string;
+  contextTitle: string;
+  subLabel: string;
+}
+

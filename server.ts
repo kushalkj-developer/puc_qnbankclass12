@@ -92,12 +92,33 @@ Formatting rules:
 
 async function startServer() {
   if (!isProduction) {
-    if (process.env.DISABLE_HMR === undefined) {
+    if (!process.env.DISABLE_HMR) {
       process.env.DISABLE_HMR = 'true';
     }
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      plugins: hmrDisabled
+        ? [
+            {
+              name: 'disable-hmr-client-ws',
+              enforce: 'post',
+              transform(code, id) {
+                if (id.includes('@vite/client') || id.endsWith('/client/client.mjs')) {
+                  return code.replace(
+                    /let wsTransport = createWebSocketModuleRunnerTransport\(\{[\s\S]*?pingInterval: hmrTimeout\s*\}\);/,
+                    'let wsTransport = { connect: async () => {}, disconnect: async () => {}, send: async () => {} };'
+                  );
+                }
+              },
+            },
+          ]
+        : [],
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : undefined,
+        ws: hmrDisabled ? false : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

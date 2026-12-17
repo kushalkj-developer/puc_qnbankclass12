@@ -9,24 +9,22 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { MathQuestion } from '../types';
+import { SolvableQuestion } from '../types';
 import {
-  buildKseabLatexPrompt,
-  buildKseabPrompt,
+  buildSolvableLatexPrompt,
+  buildSolvablePrompt,
   getExternalAiUrls,
 } from '../utils/kseabPrompt';
 import { MathText, SolutionMarkdownMath } from './MathText';
 
 interface SolutionDrawerProps {
-  question: MathQuestion | null;
-  chapterTitle: string;
+  question: SolvableQuestion | null;
   onClose: () => void;
   onCopySuccess: (message: string) => void;
 }
 
 export const SolutionDrawer: React.FC<SolutionDrawerProps> = ({
   question,
-  chapterTitle,
   onClose,
   onCopySuccess,
 }) => {
@@ -37,102 +35,99 @@ export const SolutionDrawer: React.FC<SolutionDrawerProps> = ({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  const plainPrompt = question ? buildKseabPrompt(question, chapterTitle) : '';
-  const latexPrompt = question ? buildKseabLatexPrompt(question, chapterTitle) : '';
+  const plainPrompt = question ? buildSolvablePrompt(question) : '';
+  const latexPrompt = question ? buildSolvableLatexPrompt(question) : '';
   const externalUrls = getExternalAiUrls(plainPrompt);
 
-  const fetchSolution = useCallback(
-    async (q: MathQuestion, chTitle: string) => {
-      if (abortRef.current) {
-        abortRef.current.abort();
+  const fetchSolution = useCallback(async (q: SolvableQuestion) => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setIsLoading(true);
+    setErrorMsg(null);
+    setSolutionText('');
+
+    try {
+      const res = await fetch('/api/solve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: buildSolvableLatexPrompt(q),
+          marks: q.marks,
+          chapterTitle: q.contextTitle,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Unable to load AI solution (HTTP ${res.status}).`);
       }
-      const controller = new AbortController();
-      abortRef.current = controller;
 
-      setIsLoading(true);
-      setErrorMsg(null);
-      setSolutionText('');
+      const reader = res.body?.getReader();
+      if (!reader) {
+        throw new Error('Streaming response unavailable.');
+      }
 
-      try {
-        const res = await fetch('/api/solve', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: buildKseabLatexPrompt(q, chTitle),
-            marks: q.marks,
-            chapterTitle: chTitle,
-          }),
-          signal: controller.signal,
-        });
+      const decoder = new TextDecoder();
+      let buffer = '';
 
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || `Unable to load AI solution (HTTP ${res.status}).`);
-        }
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
 
-        const reader = res.body?.getReader();
-        if (!reader) {
-          throw new Error('Streaming response unavailable.');
-        }
+        const lines = buffer.split('\n\n');
+        buffer = lines.pop() ?? '';
 
-        const decoder = new TextDecoder();
-        let buffer = '';
+        for (const chunk of lines) {
+          const trimmed = chunk.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const jsonStr = trimmed.slice(5).trim();
+          if (!jsonStr) continue;
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const lines = buffer.split('\n\n');
-          buffer = lines.pop() ?? '';
-
-          for (const chunk of lines) {
-            const trimmed = chunk.trim();
-            if (!trimmed.startsWith('data:')) continue;
-            const jsonStr = trimmed.slice(5).trim();
-            if (!jsonStr) continue;
-
-            try {
-              const payload = JSON.parse(jsonStr) as {
-                text?: string;
-                done?: boolean;
-                error?: string;
-              };
-              if (payload.error) {
-                throw new Error(payload.error);
-              }
-              if (payload.text) {
-                setSolutionText((prev) => prev + payload.text);
-              }
-            } catch (parseErr) {
-              if (parseErr instanceof Error && parseErr.message !== 'Unexpected end of JSON input') {
-                throw parseErr;
-              }
+          try {
+            const payload = JSON.parse(jsonStr) as {
+              text?: string;
+              done?: boolean;
+              error?: string;
+            };
+            if (payload.error) {
+              throw new Error(payload.error);
+            }
+            if (payload.text) {
+              setSolutionText((prev) => prev + payload.text);
+            }
+          } catch (parseErr) {
+            if (parseErr instanceof Error && parseErr.message !== 'Unexpected end of JSON input') {
+              throw parseErr;
             }
           }
         }
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Offline or server unavailable. Launch Google AI Mode, Gemini, or ChatGPT below.';
-        setErrorMsg(msg);
-      } finally {
-        setIsLoading(false);
       }
-    },
-    []
-  );
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Offline or server unavailable. Launch Google AI Mode, Gemini, or ChatGPT below.';
+      setErrorMsg(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (question) {
-      fetchSolution(question, chapterTitle);
+      fetchSolution(question);
     }
     return () => {
       abortRef.current?.abort();
     };
-  }, [question, chapterTitle, fetchSolution]);
+  }, [question, fetchSolution]);
 
   if (!question) return null;
 
@@ -159,10 +154,8 @@ export const SolutionDrawer: React.FC<SolutionDrawerProps> = ({
         {/* Top bar */}
         <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-code text-[var(--ink-muted)]">
-              <span>{question.paperCode}</span>
-              <span aria-hidden="true">·</span>
-              <span>{question.paperQRef}</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-code text-[var(--ink-muted)]">
+              <span>{question.referenceLabel}</span>
               <span aria-hidden="true">·</span>
               <span className="font-semibold text-[var(--accent)]">
                 {question.marks} {question.marks === 1 ? 'Mark' : 'Marks'} KSEAB Scheme
@@ -172,7 +165,7 @@ export const SolutionDrawer: React.FC<SolutionDrawerProps> = ({
               id="solution-drawer-title"
               className="mt-0.5 text-base sm:text-lg font-bold text-[var(--ink)] truncate"
             >
-              {chapterTitle}
+              {question.contextTitle}
             </h2>
           </div>
 
@@ -193,6 +186,11 @@ export const SolutionDrawer: React.FC<SolutionDrawerProps> = ({
             <div className="text-xs font-semibold text-[var(--ink-muted)] mb-1.5">
               Question
             </div>
+            {question.fibBracket && question.fibBracket.length > 0 && (
+              <div className="mb-2 text-xs font-code text-[var(--ink-muted)]">
+                Bracket: [{question.fibBracket.join(', ')}]
+              </div>
+            )}
             <div className="text-[15px] leading-relaxed text-[var(--ink)]">
               <MathText text={question.promptLatex} />
             </div>
@@ -215,7 +213,7 @@ export const SolutionDrawer: React.FC<SolutionDrawerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
                 <h3 className="text-xs font-semibold text-[var(--ink)]">
-                  Open Directly in External AI (Full KSEAB {question.marks}M Prompt)
+                  Open Directly in AI Models (Full KSEAB {question.marks}M Prompt)
                 </h3>
                 <p className="text-xs text-[var(--ink-muted)] mt-0.5">
                   Pre-fills Google AI Mode or ChatGPT, or copies prompt ready to paste in Gemini.
@@ -288,13 +286,13 @@ export const SolutionDrawer: React.FC<SolutionDrawerProps> = ({
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[var(--accent)] shrink-0" />
                 <h3 className="text-sm font-bold text-[var(--ink)]">
-                  Step-by-Step KSEAB Full-Marks Solution
+                  Step-by-Step KSEAB Full-Marks Solution (In-App AI)
                 </h3>
               </div>
 
               <button
                 type="button"
-                onClick={() => fetchSolution(question, chapterTitle)}
+                onClick={() => fetchSolution(question)}
                 disabled={isLoading}
                 className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
               >

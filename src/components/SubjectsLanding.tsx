@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Calculator,
@@ -19,6 +20,7 @@ interface SubjectsLandingProps {
   solvedCount: number;
   bookmarkedCount: number;
   totalMathQuestions: number;
+  onBackToHome: () => void;
   onOpenMathematics: () => void;
 }
 
@@ -37,6 +39,7 @@ export const SubjectsLanding: React.FC<SubjectsLandingProps> = ({
   solvedCount,
   bookmarkedCount,
   totalMathQuestions,
+  onBackToHome,
   onOpenMathematics,
 }) => {
   const [previewSubject, setPreviewSubject] = useState<SubjectInfo | null>(null);
@@ -51,15 +54,27 @@ export const SubjectsLanding: React.FC<SubjectsLandingProps> = ({
 
   return (
     <main className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-10">
+      {/* Back to Main Home */}
+      <div>
+        <button
+          type="button"
+          onClick={onBackToHome}
+          className="inline-flex items-center gap-1.5 min-h-[40px] text-xs sm:text-sm font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span>Back to Main Home (Model Papers &amp; PYQ)</span>
+        </button>
+      </div>
+
       {/* Hero section */}
       <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-10">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
           <div className="max-w-2xl space-y-4">
             <p className="text-xs font-code font-semibold text-[var(--accent)]">
-              Karnataka II PUC · KSEAB Exam Companion
+              Sub-Homepage · Model Question Papers (2025–26 &amp; 2026–27)
             </p>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[var(--ink)] text-balance leading-[1.15]">
-              Chapter-wise Question Bank with 1-Tap KSEAB AI Solutions
+              Model Paper Question Bank with 1-Tap KSEAB AI Solutions
             </h1>
             <p className="text-base sm:text-lg text-[var(--ink-muted)] leading-relaxed max-w-xl">
               Practice every model paper question across all six II PUC subjects. Mathematics (Code 35) is loaded with all 394 questions and instant 1M to 6M board-format AI solutions.

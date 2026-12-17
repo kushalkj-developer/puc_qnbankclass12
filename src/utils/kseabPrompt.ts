@@ -1,4 +1,4 @@
-import { MathQuestion } from '../types';
+import { MathQuestion, PyqPaper, PyqQuestion, SolvableQuestion } from '../types';
 
 function cleanLatexForExternalPrompt(input: string): string {
   return input
@@ -39,15 +39,49 @@ function getMarksRubricGuidance(marks: number, questionType: string): string {
   return 'Write in KSEAB 6-Marks board format with complete proof/graphical corner-point table and evaluation steps, showing the full 6-mark split (e.g. 3+3 or 6 marks).';
 }
 
-export function buildKseabPrompt(question: MathQuestion, chapterTitle: string): string {
+export function toSolvableFromMath(
+  question: MathQuestion,
+  chapterTitle: string
+): SolvableQuestion {
+  return {
+    id: question.id,
+    marks: question.marks,
+    questionType: question.questionType,
+    promptLatex: question.promptLatex,
+    options: question.options,
+    fibBracket: question.fibBracket,
+    referenceLabel: `${question.paperCode} · ${question.paperQRef}`,
+    contextTitle: chapterTitle,
+    subLabel: question.topicTitle,
+  };
+}
+
+export function toSolvableFromPyq(
+  question: PyqQuestion,
+  paper: PyqPaper
+): SolvableQuestion {
+  return {
+    id: question.id,
+    marks: question.marks,
+    questionType: question.questionType,
+    promptLatex: question.promptLatex,
+    options: question.options,
+    fibBracket: question.fibBracket,
+    referenceLabel: `${paper.paperCodeLabel} · Q${question.displayNumber}`,
+    contextTitle: `${paper.title} · Part ${question.part}`,
+    subLabel: question.sectionLabel,
+  };
+}
+
+export function buildSolvablePrompt(question: SolvableQuestion): string {
   const cleanQuestion = cleanLatexForExternalPrompt(question.promptLatex);
   const rubric = getMarksRubricGuidance(question.marks, question.questionType);
 
   const lines: string[] = [
     `Solve this Karnataka II PUC Mathematics (Subject Code: 35) KSEAB question for FULL ${question.marks} ${question.marks === 1 ? 'Mark' : 'Marks'}:`,
     ``,
-    `Chapter: ${chapterTitle} (${question.topicTitle})`,
-    `Reference: [${question.paperCode} | ${question.paperQRef} | ${question.marks}M ${question.questionType}]`,
+    `Source: ${question.contextTitle} (${question.subLabel})`,
+    `Reference: [${question.referenceLabel} | ${question.marks}M ${question.questionType}]`,
     ``,
     `Question: ${cleanQuestion}`,
   ];
@@ -66,17 +100,19 @@ export function buildKseabPrompt(question: MathQuestion, chapterTitle: string): 
 
   lines.push('');
   lines.push(`KSEAB Evaluation Format Required: ${rubric}`);
-  lines.push('Present every step clearly with formulas and final boxed answer as expected in the KSEAB Scheme of Evaluation.');
+  lines.push(
+    'Present every step clearly with formulas and final boxed answer as expected in the KSEAB Scheme of Evaluation.'
+  );
 
   return lines.join('\n');
 }
 
-export function buildKseabLatexPrompt(question: MathQuestion, chapterTitle: string): string {
+export function buildSolvableLatexPrompt(question: SolvableQuestion): string {
   const rubric = getMarksRubricGuidance(question.marks, question.questionType);
   const lines: string[] = [
     `Karnataka II PUC Mathematics (Subject Code: 35) — ${question.marks} ${question.marks === 1 ? 'Mark' : 'Marks'} (${question.questionType})`,
-    `Chapter: ${chapterTitle} — ${question.topicTitle}`,
-    `Paper Reference: ${question.paperCode} | ${question.paperQRef}`,
+    `Source: ${question.contextTitle} — ${question.subLabel}`,
+    `Paper Reference: ${question.referenceLabel}`,
     ``,
     `Question:`,
     question.promptLatex,
@@ -98,6 +134,14 @@ export function buildKseabLatexPrompt(question: MathQuestion, chapterTitle: stri
   lines.push('');
   lines.push(`Required KSEAB Scheme of Evaluation (${question.marks}M): ${rubric}`);
   return lines.join('\n');
+}
+
+export function buildKseabPrompt(question: MathQuestion, chapterTitle: string): string {
+  return buildSolvablePrompt(toSolvableFromMath(question, chapterTitle));
+}
+
+export function buildKseabLatexPrompt(question: MathQuestion, chapterTitle: string): string {
+  return buildSolvableLatexPrompt(toSolvableFromMath(question, chapterTitle));
 }
 
 export function getExternalAiUrls(prompt: string) {

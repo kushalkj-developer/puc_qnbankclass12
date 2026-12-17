@@ -1,19 +1,26 @@
 import { useMemo, useState } from 'react';
 import { MATH_CHAPTERS, ALL_MATH_QUESTIONS } from './data/mathBank';
+import { ALL_PYQ_PAPERS } from './data/pyqBank';
+import { MainHome } from './components/MainHome';
 import { MathWorkspace, StatusFilter } from './components/MathWorkspace';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
+import { PyqLanding } from './components/PyqLanding';
 import { SolutionDrawer } from './components/SolutionDrawer';
 import { SubjectsLanding } from './components/SubjectsLanding';
 import { useStudyProgress } from './hooks/useStudyProgress';
-import { AiTarget, MathQuestion } from './types';
-import { buildKseabPrompt } from './utils/kseabPrompt';
+import { AiTarget, MathQuestion, PyqPaper, PyqQuestion, SolvableQuestion } from './types';
+import {
+  buildKseabPrompt,
+  toSolvableFromMath,
+  toSolvableFromPyq,
+} from './utils/kseabPrompt';
 
-type ViewMode = 'subjects' | 'mathematics';
+type ViewMode = 'home' | 'model-papers' | 'pyq' | 'mathematics';
 
 export default function App() {
-  const [view, setView] = useState<ViewMode>('subjects');
+  const [view, setView] = useState<ViewMode>('home');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [activeQuestion, setActiveQuestion] = useState<MathQuestion | null>(null);
+  const [activeQuestion, setActiveQuestion] = useState<SolvableQuestion | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const {
@@ -26,6 +33,11 @@ export default function App() {
     toggleSolved,
     toggleBookmark,
   } = useStudyProgress();
+
+  const pyqQuestionCount = useMemo(
+    () => ALL_PYQ_PAPERS.reduce((sum, paper) => sum + paper.questions.length, 0),
+    []
+  );
 
   const chapterMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -62,6 +74,11 @@ export default function App() {
     }
   };
 
+  const navigateToView = (nextView: ViewMode) => {
+    setView(nextView);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const navigateToMath = (filter: StatusFilter = 'all') => {
     setStatusFilter(filter);
     setView('mathematics');
@@ -76,25 +93,43 @@ export default function App() {
           {/* Zone 1: Single-line brand wordmark */}
           <button
             type="button"
-            onClick={() => setView('subjects')}
+            onClick={() => navigateToView('home')}
             className="text-lg font-extrabold tracking-tight text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
           >
             PUC Prep
           </button>
 
-          {/* Zone 2: Clean single-line text nav links */}
+          {/* Zone 2: Clean single-line text nav links (max 5) */}
           <nav
             className="hidden md:flex items-center gap-6 text-sm font-medium text-[var(--ink-muted)]"
             aria-label="Primary navigation"
           >
             <button
               type="button"
-              onClick={() => setView('subjects')}
+              onClick={() => navigateToView('home')}
               className={`hover:text-[var(--ink)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'subjects' ? 'text-[var(--ink)] underline underline-offset-4' : ''
+                view === 'home' ? 'text-[var(--ink)] underline underline-offset-4' : ''
               }`}
             >
-              Subjects
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('model-papers')}
+              className={`hover:text-[var(--ink)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'model-papers' ? 'text-[var(--ink)] underline underline-offset-4' : ''
+              }`}
+            >
+              Model Papers
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('pyq')}
+              className={`hover:text-[var(--ink)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'pyq' ? 'text-[var(--ink)] underline underline-offset-4' : ''
+              }`}
+            >
+              PYQ
             </button>
             <button
               type="button"
@@ -118,17 +153,6 @@ export default function App() {
             >
               Bookmarked
             </button>
-            <button
-              type="button"
-              onClick={() => navigateToMath('solved')}
-              className={`hover:text-[var(--ink)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'mathematics' && statusFilter === 'solved'
-                  ? 'text-[var(--ink)] underline underline-offset-4'
-                  : ''
-              }`}
-            >
-              Solved
-            </button>
           </nav>
 
           {/* Zone 3: Single primary action */}
@@ -140,16 +164,50 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1">
-        {view === 'subjects' ? (
+        {view === 'home' && (
+          <MainHome
+            theme={theme}
+            onChangeTheme={setTheme}
+            solvedCount={solvedIds.size}
+            bookmarkedCount={bookmarkedIds.size}
+            totalMathQuestions={ALL_MATH_QUESTIONS.length}
+            pyqPaperCount={ALL_PYQ_PAPERS.length}
+            pyqQuestionCount={pyqQuestionCount}
+            onOpenModelPapers={() => navigateToView('model-papers')}
+            onOpenPyq={() => navigateToView('pyq')}
+            onOpenMathematics={() => navigateToMath('all')}
+          />
+        )}
+
+        {view === 'model-papers' && (
           <SubjectsLanding
             theme={theme}
             onChangeTheme={setTheme}
             solvedCount={solvedIds.size}
             bookmarkedCount={bookmarkedIds.size}
             totalMathQuestions={ALL_MATH_QUESTIONS.length}
+            onBackToHome={() => navigateToView('home')}
             onOpenMathematics={() => navigateToMath('all')}
           />
-        ) : (
+        )}
+
+        {view === 'pyq' && (
+          <PyqLanding
+            theme={theme}
+            onChangeTheme={setTheme}
+            solvedIds={solvedIds}
+            bookmarkedIds={bookmarkedIds}
+            onToggleSolved={toggleSolved}
+            onToggleBookmark={toggleBookmark}
+            onOpenSearchAi={(pyqQ: PyqQuestion, paper: PyqPaper) =>
+              setActiveQuestion(toSolvableFromPyq(pyqQ, paper))
+            }
+            onBackToHome={() => navigateToView('home')}
+            onOpenModelPapers={() => navigateToView('model-papers')}
+          />
+        )}
+
+        {view === 'mathematics' && (
           <MathWorkspace
             theme={theme}
             onChangeTheme={setTheme}
@@ -161,9 +219,12 @@ export default function App() {
             onChangeStatusFilter={setStatusFilter}
             onToggleSolved={toggleSolved}
             onToggleBookmark={toggleBookmark}
-            onOpenSolutionScreen={(q) => setActiveQuestion(q)}
+            onOpenSolutionScreen={(q) => {
+              const chTitle = chapterMap.get(q.chapterId) ?? `Chapter ${q.chapterId}`;
+              setActiveQuestion(toSolvableFromMath(q, chTitle));
+            }}
             onExternalLaunch={handleExternalLaunch}
-            onBackToSubjects={() => setView('subjects')}
+            onBackToSubjects={() => navigateToView('model-papers')}
           />
         )}
       </div>
@@ -171,11 +232,6 @@ export default function App() {
       {/* Solution Drawer */}
       <SolutionDrawer
         question={activeQuestion}
-        chapterTitle={
-          activeQuestion
-            ? chapterMap.get(activeQuestion.chapterId) ?? `Chapter ${activeQuestion.chapterId}`
-            : ''
-        }
         onClose={() => setActiveQuestion(null)}
         onCopySuccess={showToast}
       />
@@ -195,7 +251,7 @@ export default function App() {
       <footer className="border-t border-[var(--border)] bg-[var(--surface)] py-5 px-4 sm:px-6 lg:px-8 text-xs text-[var(--ink-muted)]">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>PUC Prep — Karnataka II PUC KSEAB Study Companion</span>
-          <span>Mathematics (35) · Model Papers 2025–26 & 2026–27</span>
+          <span>Model Papers (2025–27) &amp; PYQ Hub · Mathematics (35)</span>
         </div>
       </footer>
     </div>
